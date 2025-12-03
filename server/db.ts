@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { eq, desc, and, like } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertUser, users, articles, categories, tags, comments, InsertArticle, InsertComment, InsertCategory, InsertTag } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -35,7 +35,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     };
     const updateSet: Record<string, unknown> = {};
 
-    const textFields = ["name", "email", "loginMethod"] as const;
+    const textFields = ["name", "email", "loginMethod", "bio"] as const;
     type TextField = (typeof textFields)[number];
 
     const assignNullable = (field: TextField) => {
@@ -89,4 +89,143 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// Article helpers
+export async function getPublishedArticles(limit: number = 10, offset: number = 0) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select()
+    .from(articles)
+    .where(eq(articles.status, "published"))
+    .orderBy(desc(articles.publishedAt))
+    .limit(limit)
+    .offset(offset);
+}
+
+export async function getArticleBySlug(slug: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const result = await db
+    .select()
+    .from(articles)
+    .where(and(eq(articles.slug, slug), eq(articles.status, "published")))
+    .limit(1);
+
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function getArticleById(id: number) {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const result = await db.select().from(articles).where(eq(articles.id, id)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function createArticle(article: InsertArticle) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(articles).values(article);
+  return result;
+}
+
+export async function updateArticle(id: number, updates: Partial<InsertArticle>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return db.update(articles).set(updates).where(eq(articles.id, id));
+}
+
+export async function getArticlesByCategory(categoryId: number, limit: number = 10, offset: number = 0) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select()
+    .from(articles)
+    .where(and(eq(articles.categoryId, categoryId), eq(articles.status, "published")))
+    .orderBy(desc(articles.publishedAt))
+    .limit(limit)
+    .offset(offset);
+}
+
+export async function searchArticles(query: string, limit: number = 10, offset: number = 0) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select()
+    .from(articles)
+    .where(
+      and(
+        eq(articles.status, "published"),
+        like(articles.title, `%${query}%`)
+      )
+    )
+    .orderBy(desc(articles.publishedAt))
+    .limit(limit)
+    .offset(offset);
+}
+
+// Category helpers
+export async function getAllCategories() {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db.select().from(categories).orderBy(categories.name);
+}
+
+export async function getCategoryBySlug(slug: string) {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const result = await db.select().from(categories).where(eq(categories.slug, slug)).limit(1);
+  return result.length > 0 ? result[0] : undefined;
+}
+
+export async function createCategory(category: InsertCategory) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return db.insert(categories).values(category);
+}
+
+// Comment helpers
+export async function getArticleComments(articleId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select()
+    .from(comments)
+    .where(and(eq(comments.articleId, articleId), eq(comments.status, "approved")))
+    .orderBy(desc(comments.createdAt));
+}
+
+export async function createComment(comment: InsertComment) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return db.insert(comments).values(comment);
+}
+
+export async function getPendingComments() {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db
+    .select()
+    .from(comments)
+    .where(eq(comments.status, "pending"))
+    .orderBy(desc(comments.createdAt));
+}
+
+export async function approveComment(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return db.update(comments).set({ status: "approved" }).where(eq(comments.id, id));
+}
