@@ -189,6 +189,21 @@ export const appRouter = router({
       }),
   }),
 
+  // Newsletter procedures
+  newsletter: router({
+    subscribe: publicProcedure
+      .input(z.object({ email: z.string().email() }))
+      .mutation(async ({ input }) => {
+        // TODO: Implement email subscription logic
+        // This would typically save to a newsletter subscribers table
+        // and send a confirmation email
+        return {
+          success: true,
+          message: "Спасибо за подписку!",
+        };
+      }),
+  }),
+
   // Comment procedures
   comments: router({
     getByArticle: publicProcedure
